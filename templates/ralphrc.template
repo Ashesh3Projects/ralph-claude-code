@@ -128,6 +128,12 @@ DRY_RUN=false
 # ADVANCED SETTINGS
 # =============================================================================
 
+# Claude Code CLI command or path
+# Default: "claude" (assumes it's on PATH)
+# Windows/Git Bash users may need the full path if ~/.local/bin is not on PATH:
+#   CLAUDE_CODE_CMD="$HOME/.local/bin/claude"
+# CLAUDE_CODE_CMD="claude"
+
 # Model to use for Ralph loops (default: uses Claude Code's default)
 # Examples: claude-sonnet-4-6, claude-opus-4-6
 # CLAUDE_MODEL=""
