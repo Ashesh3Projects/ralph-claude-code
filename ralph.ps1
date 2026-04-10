@@ -18,10 +18,23 @@ function Convert-ToUnixPath {
 }
 
 function Find-BashExecutable {
-    # 1. Check for WSL
+    # 1. Check for Git Bash FIRST — preferred on Windows because $HOME
+    #    matches the Windows user profile where claude CLI is installed.
+    #    WSL has a separate $HOME (/home/user) and separate tool installs.
+    $gitBashPaths = @(
+        "$env:ProgramFiles\Git\bin\bash.exe",
+        "${env:ProgramFiles(x86)}\Git\bin\bash.exe",
+        "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe"
+    )
+    foreach ($p in $gitBashPaths) {
+        if (Test-Path $p) {
+            return @{ Type = "gitbash"; Path = $p }
+        }
+    }
+
+    # 2. Check for WSL (fallback — separate $HOME, tools may not be installed)
     $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
     if ($wsl) {
-        # Verify WSL is functional
         try {
             $result = & wsl.exe --status 2>&1
             if ($LASTEXITCODE -eq 0 -or $result -match "Default Distribution") {
@@ -29,18 +42,6 @@ function Find-BashExecutable {
             }
         } catch {
             # WSL not functional, fall through
-        }
-    }
-
-    # 2. Check for Git Bash
-    $gitBashPaths = @(
-        "$env:ProgramFiles\Git\bin\bash.exe",
-        "$env:ProgramFiles(x86)\Git\bin\bash.exe",
-        "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe"
-    )
-    foreach ($p in $gitBashPaths) {
-        if (Test-Path $p) {
-            return @{ Type = "gitbash"; Path = $p }
         }
     }
 
