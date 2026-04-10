@@ -311,6 +311,17 @@ EOF
         tr -d $'\r' < "$SCRIPT_DIR/${script}.sh" > "$RALPH_HOME/${script}.sh"
     done
 
+    # Copy Windows wrappers (ralph.ps1, ralph.cmd) to $INSTALL_DIR for
+    # PowerShell/cmd.exe invocation on Windows
+    if [[ -f "$SCRIPT_DIR/ralph.ps1" ]]; then
+        cp "$SCRIPT_DIR/ralph.ps1" "$INSTALL_DIR/ralph.ps1"
+        log "INFO" "Installed ralph.ps1 to $INSTALL_DIR"
+    fi
+    if [[ -f "$SCRIPT_DIR/ralph.cmd" ]]; then
+        cp "$SCRIPT_DIR/ralph.cmd" "$INSTALL_DIR/ralph.cmd"
+        log "INFO" "Installed ralph.cmd to $INSTALL_DIR"
+    fi
+
     # Copy setup.sh (handled in install_setup)
 
     # Make all commands executable
