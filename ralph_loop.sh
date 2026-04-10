@@ -3828,10 +3828,25 @@ trap cleanup SIGINT SIGTERM EXIT
 LOCKFILE="${RALPH_DIR}/.ralph.lock"
 
 acquire_instance_lock() {
-    if ! command -v flock &>/dev/null; then
-        # Fallback for systems without flock (macOS without util-linux)
-        log_status "WARN" "flock not available — instance locking disabled"
-        log_status "WARN" "Install util-linux for concurrent instance prevention"
+    # On Windows/MSYS/Git Bash, flock doesn't work (Bad file descriptor).
+    # Use a PID-file approach instead.
+    if [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* ]] || ! command -v flock &>/dev/null; then
+        # PID-file locking for Windows/Git Bash
+        if [[ -f "$LOCKFILE" ]]; then
+            local existing_pid
+            existing_pid=$(cat "$LOCKFILE" 2>/dev/null | head -1)
+            if [[ -n "$existing_pid" ]] && kill -0 "$existing_pid" 2>/dev/null; then
+                echo "[ERROR] Another Ralph instance is running (PID: $existing_pid)" >&2
+                echo "[ERROR] Project: $(pwd)" >&2
+                echo "  kill $existing_pid    # Stop the other instance" >&2
+                exit 1
+            else
+                # Stale lock — previous process died
+                rm -f "$LOCKFILE"
+            fi
+        fi
+        echo $$ > "$LOCKFILE"
+        log_status "INFO" "Acquired instance lock (PID: $$)"
         return 0
     fi
 
