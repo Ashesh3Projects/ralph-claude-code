@@ -2501,6 +2501,9 @@ build_claude_command() {
     # Reset global array
     CLAUDE_CMD_ARGS=("$CLAUDE_CODE_CMD")
 
+    # Skip permission prompts — Ralph runs unattended
+    CLAUDE_CMD_ARGS+=("--dangerously-skip-permissions")
+
     # Add model and effort flags (apply to both agent and legacy modes)
     [[ -n "$CLAUDE_MODEL" ]] && CLAUDE_CMD_ARGS+=("--model" "$CLAUDE_MODEL")
     [[ -n "$CLAUDE_EFFORT" ]] && CLAUDE_CMD_ARGS+=("--effort" "$CLAUDE_EFFORT")
