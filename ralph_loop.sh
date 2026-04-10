@@ -669,35 +669,36 @@ setup_windows_terminal_session() {
     local project_dir
     project_dir=$(pwd)
 
+    # Convert Git Bash / WSL paths to Windows paths for wt.exe
+    to_win_path() {
+        local p="$1"
+        if [[ "$p" =~ ^/([a-zA-Z])/ ]]; then
+            echo "${BASH_REMATCH[1]^^}:$(echo "${p:2}" | sed 's|/|\\|g')"
+        elif [[ "$p" =~ ^/mnt/([a-zA-Z])/ ]]; then
+            echo "${BASH_REMATCH[1]^^}:$(echo "${p:6}" | sed 's|/|\\|g')"
+        else
+            echo "$p"
+        fi
+    }
+
+    local win_project_dir
+    win_project_dir=$(to_win_path "$project_dir")
+
     log_status "INFO" "Setting up Windows Terminal split panes"
 
     # Initialize live.log file
     echo "=== Ralph Live Output - Waiting for first loop... ===" > "$LIVE_LOG_FILE"
 
-    # Build the ralph command for the main pane
-    local ralph_cmd
-    if command -v ralph &>/dev/null; then
-        ralph_cmd="ralph"
-    else
-        ralph_cmd="'$ralph_home/ralph_loop.sh'"
-    fi
-    ralph_cmd="$ralph_cmd --live"
+    # Build ralph flags for the main pane
+    local ralph_flags="--live"
     if [[ "$MAX_CALLS_PER_HOUR" != "200" ]]; then
-        ralph_cmd="$ralph_cmd --calls $MAX_CALLS_PER_HOUR"
+        ralph_flags="$ralph_flags --calls $MAX_CALLS_PER_HOUR"
     fi
     if [[ "$VERBOSE_PROGRESS" == "true" ]]; then
-        ralph_cmd="$ralph_cmd --verbose"
+        ralph_flags="$ralph_flags --verbose"
     fi
     if [[ -n "$RALPH_SERVICE" ]]; then
-        ralph_cmd="$ralph_cmd --service '$RALPH_SERVICE'"
-    fi
-
-    # Build monitor command
-    local monitor_cmd
-    if command -v ralph-monitor &>/dev/null; then
-        monitor_cmd="ralph-monitor"
-    else
-        monitor_cmd="'$ralph_home/ralph_monitor.sh'"
+        ralph_flags="$ralph_flags --service '$RALPH_SERVICE'"
     fi
 
     # Find wt.exe
@@ -706,17 +707,46 @@ setup_windows_terminal_session() {
         wt_exe="/mnt/c/Users/${USER}/AppData/Local/Microsoft/WindowsApps/wt.exe"
     fi
 
-    # Launch Windows Terminal with split panes:
-    # Main pane: Ralph loop
-    # Right pane (split vertical): tail -f live.log
-    # Bottom-right pane (split horizontal): Ralph monitor
+    # Find Git Bash — wt.exe is a Windows app so bare "bash" resolves to
+    # WSL (wrong $HOME). Must use Git Bash explicitly with its Windows path.
+    local git_bash_win=""
+    if [[ -x "/c/Program Files/Git/bin/bash.exe" ]]; then
+        git_bash_win="C:\\Program Files\\Git\\bin\\bash.exe"
+    elif [[ -x "/c/Program Files (x86)/Git/bin/bash.exe" ]]; then
+        git_bash_win="C:\\Program Files (x86)\\Git\\bin\\bash.exe"
+    elif [[ -x "/mnt/c/Program Files/Git/bin/bash.exe" ]]; then
+        git_bash_win="C:\\Program Files\\Git\\bin\\bash.exe"
+    fi
+
+    if [[ -z "$git_bash_win" ]]; then
+        log_status "ERROR" "Git Bash not found. Install Git for Windows."
+        return 1
+    fi
+
+    # Claude CLI path — Git Bash --login may not have ~/.local/bin in PATH
+    local claude_path
+    claude_path=$(which claude 2>/dev/null || echo "")
+    local win_claude_dir=""
+    if [[ -n "$claude_path" ]]; then
+        win_claude_dir=$(to_win_path "$(dirname "$claude_path")")
+    fi
+
+    # Windows path for live.log (for PowerShell tail pane)
+    local win_live_log
+    win_live_log=$(to_win_path "$project_dir/$LIVE_LOG_FILE")
+
+    # Launch Windows Terminal with split panes using Git Bash explicitly.
+    # wt.exe needs: Windows paths for -d, Windows path to Git Bash exe,
+    # and Git Bash paths inside the -c "..." (runs inside Git Bash).
+    # Export PATH inside -c so claude CLI is found.
+    local path_export="export PATH=\"$HOME/.local/bin:\$PATH\""
     "$wt_exe" \
-        --title "Ralph Loop" \
-        -d "$project_dir" bash -c "$ralph_cmd" \; \
-        split-pane --vertical --title "Claude Output" \
-        -d "$project_dir" bash -c "tail -f '$project_dir/$LIVE_LOG_FILE'" \; \
-        split-pane --horizontal --title "Status" \
-        -d "$project_dir" bash -c "$monitor_cmd" \
+        new-tab --title "Ralph Loop" -d "$win_project_dir" \
+            "$git_bash_win" --login -c "$path_export && '$ralph_home/ralph_loop.sh' $ralph_flags" \; \
+        split-pane -V --title "Claude Output" -d "$win_project_dir" \
+            "$git_bash_win" --login -c "touch '$project_dir/$LIVE_LOG_FILE' && tail -f '$project_dir/$LIVE_LOG_FILE'" \; \
+        split-pane -H --title "Status" -d "$win_project_dir" \
+            "$git_bash_win" --login -c "$path_export && '$ralph_home/ralph_monitor.sh'" \
         2>/dev/null
 
     if [[ $? -ne 0 ]]; then
